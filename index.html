@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Quiz: Dativ vs Akkusativ — 60 câu (3 dạng mỗi câu)</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f6f8fa;color:#111;margin:12px}
+.wrap{max-width:980px;margin:12px auto;background:#fff;padding:18px;border-radius:10px;box-shadow:0 6px 18px rgba(20,20,40,0.06)}
+h1{text-align:center;margin:6px 0 12px;font-size:20px}
+.instructions{background:#f0f9ff;padding:10px;border-radius:8px;margin-bottom:12px;font-size:14px;line-height:1.4}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.timer{margin-left:auto;font-weight:700}
+.question{padding:10px;border-bottom:1px solid #eee;margin-bottom:6px}
+label.full{font-weight:700;display:block;margin-bottom:6px}
+input[type="text"]{width:100%;padding:8px;border:1px solid #cfcfd3;border-radius:6px;font-size:15px}
+button{background:#0b84ff;color:white;border:none;padding:10px 14px;border-radius:8px;font-size:15px;cursor:pointer}
+.small{font-size:13px;color:#555}
+.result{margin-top:12px;padding:10px;border-radius:8px;background:#f8fafc;white-space:pre-wrap;font-family:monospace}
+.correct{color:green;font-weight:700}
+.wrong{color:#c53030;font-weight:700}
+.flex{display:flex;gap:8px}
+.hint{color:#666;font-size:13px}
+.note{font-size:13px;color:#444;margin-top:8px}
+@media(min-width:800px){ .flex .left{flex:0 0 55%} .flex .right{flex:1} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Quiz: Phân biệt Dativ &amp; Akkusativ — 60 câu</h1>
+  <div class="instructions">
+    <div><strong>Luật chơi</strong>: Mỗi bộ gồm một <em>câu gốc đầy đủ</em> (chủ ngữ + động từ + 2 đối tượng). Với mỗi câu gốc hệ thống sinh 3 biến thể: <strong>NN</strong> (2 danh từ), <strong>PN</strong> (1 đại từ + 1 danh từ) và <strong>PP</strong> (2 đại từ). Tổng = 20 câu gốc × 3 = 60 câu.</div>
+    <div class="note">Nhập đáp án theo định dạng: <strong>Dativ, Akkusativ</strong> (ví dụ: <code>der Frau, das Buch</code>). <u>Quy tắc thứ tự cứng</u> áp dụng khi chấm:</div>
+    <ul>
+      <li><strong>NN</strong> — phải: <em>Dativ trước, Akkusativ sau</em></li>
+      <li><strong>PN</strong> — phải: <em>Dativ trước, Akkusativ sau</em> (tức dù đại từ ở đâu, bạn nhập Dat trước)</li>
+      <li><strong>PP</strong> — phải: <em>Akkusativ trước, Dativ sau</em> (ví dụ nhập: <code>es, ihr</code>)</li>
+    </ul>
+    <div class="note">Thời gian: <span id="timer">60:00</span>. Hết giờ trang tự nộp và chấm.</div>
+  </div>
+
+  <div class="row">
+    <div class="small">Những câu dưới đây: nhập 2 đối tượng đúng theo dạng yêu cầu.</div>
+    <div class="timer" id="timerEl">60:00</div>
+  </div>
+
+  <form id="quizForm"></form>
+
+  <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+    <button id="submitBtn" type="button">Nộp bài</button>
+    <div class="small">Kết quả sẽ hiện đúng/sai và đáp án chuẩn sau khi nộp.</div>
+  </div>
+
+  <div id="after" style="display:none" class="result"></div>
+</div>
+
+<script>
+// --- Ngân hàng dữ liệu ---
+const verbs = ["geben","schenken","zeigen","erklären","bringen","leihen","schicken","bestellen","erzählen","kaufen","holen","schenken","geben","bringen"];
+const subjects = ["Thomas","Anna","Der Lehrer","Die Frau","Der Mann","Die Mutter","Der Junge","Maria","Peter","Lisa","Der Kollege","Die Freundin","Er","Sie"];
+const nouns = [
+  {word:"Mann",gender:"m"}, {word:"Frau",gender:"f"}, {word:"Kind",gender:"n"},
+  {word:"Buch",gender:"n"}, {word:"Ball",gender:"m"}, {word:"Blume",gender:"f"},
+  {word:"Auto",gender:"n"}, {word:"Tisch",gender:"m"}, {word:"Tür",gender:"f"},
+  {word:"Hund",gender:"m"}, {word:"Katze",gender:"f"}, {word:"Haus",gender:"n"},
+  {word:"Freund",gender:"m"}, {word:"Freundin",gender:"f"}, {word:"Brief",gender:"m"},
+  {word:"Geschenk",gender:"n"}, {word:"Foto",gender:"n"}, {word:"Stuhl",gender:"m"},
+  {word:"Lampe",gender:"f"}, {word:"Schlüssel",gender:"m"}, {word:"Tasche",gender:"f"},
+  {word:"Spiel",gender:"n"}, {word:"Karte",gender:"f"}, {word:"Kuchen",gender:"m"}
+];
+
+// Mạo từ xác định
+function datArticle(g){ return g==="m" ? "dem" : (g==="f" ? "der" : "dem"); }
+function accArticle(g){ return g==="m" ? "den" : (g==="f" ? "die" : "das"); }
+
+// Đại từ (acc / dat)
+const pronAcc = ["mich","dich","ihn","sie","es","uns","euch","sie"];
+const pronDat = ["mir","dir","ihm","ihr","ihm","uns","euch","ihnen"];
+
+// Map index -> pair
+function pronPair(i){ return {dat:pronDat[i], acc:pronAcc[i]}; }
+
+function rand(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+// Sinh 1 câu gốc (dat noun, acc noun)
+function makeBase(){
+  const subj = rand(subjects);
+  const verb = rand(verbs);
+  let a = rand(nouns);
+  let b = rand(nouns);
+  // ensure not same noun word
+  while(b.word === a.word){ b = rand(nouns); }
+  const dat = datArticle(a.gender) + " " + a.word;
+  const acc = accArticle(b.gender) + " " + b.word;
+  const baseSentence = `${subj} ${verb} ${dat} ${acc}.`;
+  return {subj,verb,datNoun: a, accNoun: b, datStr: dat, accStr: acc, sentence: baseSentence};
+}
+
+// Sinh 20 base khác nhau (nếu pool small, có thể trùng)
+const bases = [];
+while(bases.length < 20){
+  const b = makeBase();
+  // avoid exact duplicate sentence
+  if(!bases.some(x=> x.datStr===b.datStr && x.accStr===b.accStr && x.verb===b.verb)) bases.push(b);
+}
+
+// Với mỗi base, tạo 3 biến thể NN, PN, PP
+const items = []; // mỗi item: {type, prompt(full sentence), answerExpected: "dat, acc" (order depends on type)}
+bases.forEach(base => {
+  // NN: show full sentence as is. Expected input: datStr, accStr (Dat before Akk)
+  items.push({type:"NN", prompt: base.sentence, expected: `${base.datStr}, ${base.accStr}`});
+
+  // PN: replace one of the objects with a pronoun (randomly choose replace dat or replace acc)
+  // But user rule: order to input is Dat then Akk. So we'll keep that order.
+  if(Math.random() < 0.5){
+    // replace Dativ with pronoun (dat pron), Akk stays noun
+    const pIdx = Math.floor(Math.random()*pronDat.length);
+    const datPron = pronPair(pIdx).dat;
+    const prompt = `${base.subj} ${base.verb} ${datPron} ${base.accStr}.`;
+    // expected: datPron, accStr  (Dat first)
+    items.push({type:"PN", prompt: prompt, expected: `${datPron}, ${base.accStr}`});
+  } else {
+    // replace Akkusativ with pronoun (acc pron), Dat stays noun
+    const pIdx = Math.floor(Math.random()*pronAcc.length);
+    const accPron = pronPair(pIdx).acc;
+    const prompt = `${base.subj} ${base.verb} ${base.datStr} ${accPron}.`;
+    // expected: datStr, accPron  (Dat first still)
+    items.push({type:"PN", prompt: prompt, expected: `${base.datStr}, ${accPron}`});
+  }
+
+  // PP: both pronouns -> order in sentence must be Akkusativ before Dativ, so prompt uses acc then dat
+  // choose two different pron indices
+  let i1 = Math.floor(Math.random()*pronAcc.length);
+  let i2 = Math.floor(Math.random()*pronAcc.length);
+  while(i2 === i1) i2 = Math.floor(Math.random()*pronAcc.length);
+  const p1 = pronPair(i1); const p2 = pronPair(i2);
+  // choose which pron is acc and which is dat randomly
+  if(Math.random() < 0.5){
+    // acc = p1.acc, dat = p2.dat
+    const prompt = `${base.subj} ${base.verb} ${p1.acc} ${p2.dat}.`;
+    // expected input must follow PP rule: Akk first, Dat second -> so user must input: acc, dat
+    items.push({type:"PP", prompt: prompt, expected: `${p1.acc}, ${p2.dat}`});
+  } else {
+    const prompt = `${base.subj} ${base.verb} ${p2.acc} ${p1.dat}.`;
+    items.push({type:"PP", prompt: prompt, expected: `${p2.acc}, ${p1.dat}`});
+  }
+});
+
+// Shuffle items so order random
+for(let i=items.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [items[i],items[j]]=[items[j],items[i]]; }
+
+// Render into form: show index, prompt (full sentence), type tag, and input field
+const form = document.getElementById('quizForm');
+items.forEach((it, idx)=>{
+  const div = document.createElement('div');
+  div.className = 'question';
+  div.innerHTML = `<div class="flex"><div class="left"><label class="full">${idx+1}. [${it.type}] &nbsp; <span class="hint">${it.prompt}</span></label></div><div class="right"><input data-idx="${idx}" placeholder="Nhập đáp án (ví dụ: dem Mann, das Buch)"></div></div>`;
+  form.appendChild(div);
+});
+
+// Timer: 60 minutes = 3600s
+let timeLeft = 60*60;
+const timerEl = document.getElementById('timerEl');
+function formatTime(s){ const m = String(Math.floor(s/60)).padStart(2,'0'); const ss = String(s%60).padStart(2,'0'); return `${m}:${ss}`; }
+timerEl.innerText = formatTime(timeLeft);
+const timerInterval = setInterval(()=>{
+  timeLeft--;
+  timerEl.innerText = formatTime(timeLeft);
+  if(timeLeft <= 0){ clearInterval(timerInterval); submitQuiz(); }
+},1000);
+
+// Utility normalize (lowercase, trim, replace multiple spaces)
+function normalize(s){
+  return s.trim().toLowerCase().replace(/\s+/g,' ').replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss');
+}
+
+// Submit handler (also auto-called when time ends)
+document.getElementById('submitBtn').addEventListener('click', function(){ submitQuiz(); });
+
+let submitted = false;
+function submitQuiz(){
+  if(submitted) return;
+  submitted = true;
+  clearInterval(timerInterval);
+  // disable inputs
+  document.querySelectorAll('input').forEach(i=>i.disabled = true);
+  document.getElementById('submitBtn').disabled = true;
+  // grading
+  let correct = 0;
+  let output = "";
+  items.forEach((it, idx)=>{
+    const input = document.querySelector(`input[data-idx="${idx}"]`);
+    const val = input ? input.value : "";
+    const normUser = normalize(val.replace(/,/g,', ')); // normalize spacing around comma not strictly necessary
+    const expected = it.expected;
+    const normExp = normalize(expected);
+    // For PN and NN expected order: Dat before Akk. For PP expected order: Akk before Dat.
+    const ok = normUser === normExp;
+    if(ok){ correct++; if(input) input.style.borderColor = "green"; output += `${idx+1}. ✔ đúng\n  Bạn: ${val}\n  Đáp án: ${it.expected}\n\n`; }
+    else { if(input) input.style.borderColor = "#c53030"; output += `${idx+1}. ✘ sai\n  Bạn: ${val||'(trống)'}\n  Đáp án: ${it.expected}\n\n`; }
+  });
+  const after = document.getElementById('after');
+  after.style.display = 'block';
+  after.innerText = `Bạn trả lời đúng ${correct}/${items.length}\n\n` + output;
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+</script>
+</body>
+</html>
